@@ -53,21 +53,32 @@ jobs:
       - uses: geode-sdk/build-geode-mod/combine@main
         id: build
 
-      - name: Unpack .geode files
-        run: |
-          mkdir -p unpacked
-          for f in "${{ steps.build.outputs.build-output }}"/*.geode; do
-            name=$(basename "$f" .geode)
-            mkdir -p "unpacked/$name"
-            unzip -o "$f" -d "unpacked/$name"
-          done
-          ls -R unpacked
-
+      # the installable mod goes up FIRST, so you always get it
       - name: Upload .geode (ready to install)
         uses: actions/upload-artifact@v4
         with:
           name: AutoDecor-geode
           path: ${{ steps.build.outputs.build-output }}
+
+      # .geode is a zip that uses zstd compression (method 93), which plain
+      # `unzip` can't read, so unpack it with Python + zipfile-zstd
+      - name: Unpack .geode files
+        env:
+          OUT: ${{ steps.build.outputs.build-output }}
+        run: |
+          pip install zipfile-zstd
+          python3 - << 'PY'
+          import glob, os
+          import zipfile_zstd as zipfile
+          for f in glob.glob(os.environ["OUT"] + "/*.geode"):
+              name = os.path.basename(f)[:-len(".geode")]
+              dest = os.path.join("unpacked", name)
+              os.makedirs(dest, exist_ok=True)
+              with zipfile.ZipFile(f) as z:
+                  z.extractall(dest)
+              print("unpacked", f, "->", dest)
+          PY
+          ls -R unpacked
 
       - name: Upload unpacked contents
         uses: actions/upload-artifact@v4
