@@ -19,6 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Find mod files (move up if they are inside a subfolder)
+        run: |
+          echo "Repo root:"; ls -la
+          if [ ! -f CMakeLists.txt ]; then
+            dir=$(dirname "$(find . -name CMakeLists.txt -not -path './.git/*' | head -n1)")
+            if [ "$dir" != "." ]; then
+              echo "Found the mod in $dir, copying it to the repo root"
+              cp -r "$dir"/. .
+            fi
+          fi
+          test -f CMakeLists.txt || { echo "::error::CMakeLists.txt not found. Upload the whole project, not only build.yml"; exit 1; }
+
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
         with:
@@ -61,4 +74,3 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.build.outputs.build-output }}/*.geode
-
